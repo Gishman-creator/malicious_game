@@ -1,39 +1,40 @@
-import os
 import subprocess
-import signal
+import os
 
-def cleanup():
-    print("[*] Initiating CyberSec Lab Cleanup...")
+def surgical_cleanup():
+    print("[*] Initiating targeted teardown...")
 
-    # 1. Remove the persistence from Crontab
+    # 1. Targeted Process Kill
+    # This specifically kills the --silent background instance
     try:
-        current_cron = subprocess.check_output("crontab -l", shell=True, stderr=subprocess.STDOUT).decode()
-        # Filter out lines containing the lab identifier (CyberSec Lab script)
-        new_cron = "\n".join([line for line in current_cron.splitlines() if "CyberSec" not in line])
-        
-        process = subprocess.Popen(['crontab', '-'], stdin=subprocess.PIPE)
-        process.communicate(input=new_cron.encode())
-        print("[+] Persistence removed from crontab.")
-    except Exception as e:
-        print(f"[-] Crontab was already clean or unavailable: {e}")
+        subprocess.run(["pkill", "-9", "-f", "hacking_sim.py --silent"], check=True)
+        print("[+] Terminated: Background lab process.")
+    except subprocess.CalledProcessError:
+        print("[!] No active background lab process found.")
 
-    # 2. Kill all Python processes running the lab
-    # This searches for processes containing the unique lab name
+    # 2. Targeted Crontab Removal
+    # This filters out ONLY the line containing 'hacking_sim.py'
+    # It preserves all other crontab entries.
     try:
-        # Get list of PIDs excluding the current cleanup script
-        cmd = "ps -ef | grep 'CyberSec' | grep -v 'grep' | grep -v 'cleanup.py' | awk '{print $2}'"
-        pids = subprocess.check_output(cmd, shell=True).decode().split()
+        # Get existing crontab
+        current_cron = subprocess.check_output("crontab -l", shell=True, stderr=subprocess.DEVNULL).decode()
         
-        if pids:
-            for pid in pids:
-                os.kill(int(pid), signal.SIGTERM)
-                print(f"[+] Terminated process ID: {pid}")
+        # Filter the lines
+        new_cron = "\n".join([line for line in current_cron.splitlines() if "hacking_sim.py" not in line])
+        
+        # Write the filtered crontab back
+        if new_cron.strip():
+            process = subprocess.Popen(['crontab', '-'], stdin=subprocess.PIPE)
+            process.communicate(input=new_cron.encode())
         else:
-            print("[*] No active lab processes found.")
+            # If no lines remain, just remove the crontab
+            subprocess.run(["crontab", "-r"], check=True)
+            
+        print("[+] Removed: 'hacking_sim.py' from crontab.")
     except Exception as e:
-        print(f"[-] Error terminating processes: {e}")
+        print("[-] Crontab was already clean or does not exist.")
 
-    print("[!] Cleanup complete.")
+    print("[*] Teardown complete.")
 
 if __name__ == "__main__":
-    cleanup()
+    surgical_cleanup()
